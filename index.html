@@ -162,7 +162,11 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 .item:hover .info,.item:focus-within .info{opacity:1}
 @media (hover:none){.info{opacity:1}}
 .empty{color:var(--text2);text-align:center;margin:16vh 0 0;font-size:17px}
-.newbar{position:sticky;bottom:0;background:var(--surface);padding:10px 0 14px;flex:none;max-width:860px;width:100%}
+.newbar{position:sticky;bottom:0;background:var(--surface);padding:10px 0 14px;flex:none;max-width:860px;width:100%;display:flex;align-items:center;gap:12px}
+.syncbtn{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);background:var(--fill);border-radius:14px;padding:6px 11px;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.syncbtn i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--c)}
+.syncbtn.busy i{animation:blink 1s ease-in-out infinite}
+@keyframes blink{50%{opacity:.25}}
 .newbtn{display:inline-flex;align-items:center;gap:7px;color:var(--c);font-weight:600;font-size:16px;padding:6px 0}
 .newbtn .pl{width:22px;height:22px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center}
 .loading{color:var(--text2);margin:30vh auto 0;text-align:center}
@@ -476,7 +480,7 @@ function defaultListId() {
 }
 
 /* ---------- view model ---------- */
-const APP_VERSION = '2026.11.11-nonotes';
+const APP_VERSION = '2026.12.14-syncbtn';
 const sortKey = i => (typeof i.order === 'number' ? i.order : (i.createdAt || 0));
 function currentView() {
   const T = today();
@@ -624,6 +628,16 @@ function renderSide() {
   paint($('#side'), h);
 }
 
+// sync status next to the add button; tapping it syncs now (or opens the Google setup when not connected)
+function syncBtnHTML() {
+  if (GS.enabled) {
+    const busy = GS.status === 'syncing';
+    const c = GS.warn() ? 'var(--red)' : busy ? 'var(--blue)' : 'var(--green)';
+    return `<button class="syncbtn${busy ? ' busy' : ''}" data-act="sync-now" style="--c:${c}" title="눌러서 지금 동기화"><i></i>${esc(GS.label())}</button>`;
+  }
+  if (store.mode === 'cloud') return `<span class="syncbtn" style="--c:var(--green)"><i></i>기기 간 동기화됨</span>`;
+  return `<button class="syncbtn" data-act="google" style="--c:var(--orange)" title="Google 할 일 연결"><i></i>이 브라우저에만 저장됨</button>`;
+}
 function itemHTML(it, showList, movable, secDate) {
   const l = listById(it.listId);
   const c = l ? l.color : '#007AFF';
@@ -701,7 +715,9 @@ function renderMain() {
   if (S.draft && !draftPlaced && !v.noAdd) { h += `<ul class="items">${draftHTML(draftColor)}</ul>`; draftPlaced = true; }
   if (!any && !draftPlaced && !v.keepEmptySections) h += `<p class="empty">${esc(v.empty)}</p>`;
   h += `</div>`;
-  if (!v.noAdd) h += `<div class="newbar"><button class="newbtn" data-act="new"><span class="pl">${G.plus}</span>새로운 미리알림</button></div>`;
+  h += `<div class="newbar">`;
+  if (!v.noAdd) h += `<button class="newbtn" data-act="new"><span class="pl">${G.plus}</span>새로운 미리알림</button>`;
+  h += syncBtnHTML() + `</div>`;
   paint(main, h);
 }
 
@@ -1020,6 +1036,7 @@ document.addEventListener('click', e => {
     case 'new': startDraft(); break;
     case 'add-list': openListSheet(null); break;
     case 'google': openGoogleSheet(); break;
+    case 'sync-now': GS.syncNow(); break;
     case 'edit-list': openListSheet(id); break;
     case 'toggle-hidden-items': S.showHidden = !S.showHidden; render(); break;
     case 'toggle-done': { const k = viewKey(); S.showDone[k] = !S.showDone[k]; render(); break; }
@@ -1526,7 +1543,7 @@ const GS = (() => {
   return {
     attach, connect, disconnect, syncNow, label, warn,
     setKey(k) { k = String(k || '').trim(); if (k && k !== g.key) { g.key = k; LS.set('gbridge.key', k); } },
-    get url() { return g.url; }, get key() { return g.key; }, get enabled() { return g.enabled; }
+    get url() { return g.url; }, get key() { return g.key; }, get enabled() { return g.enabled; }, get status() { return g.status; }
   };
 })();
 
